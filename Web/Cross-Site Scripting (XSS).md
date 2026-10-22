@@ -9,7 +9,7 @@ debugInConsole: false # Print debug info in Obsidian console
 
 Cross-Site Scripting is a type of injection where JavaScript code can be injected into a website. A XSS attack is where an attacker has embedded malicious code, often in the form of a browser-side script that is then sent to an unsuspecting user when they request the webpage.
 
-These attacks can occur anywhere a web application uses input from a user within the output it generates without validating or encoding it. The malicious script can access any cookies, session tokens, or other sensitive information retained by the browser and used with that site. These scripts can even rewrite the content of the HTML page.
+These attacks can occur anywhere a web application uses input from a user within the output it genertes without validating or encoding it. The malicious script can access any cookies, session tokens, or other sensitive information retained by the browser and used with that site. These scripts can even rewrite the content of the HTML page.
 
 There are 3 types of XSS attacks:
 - [Reflective XSS](#reflective-xss) - Injected code is reflected back to a user by the web application
