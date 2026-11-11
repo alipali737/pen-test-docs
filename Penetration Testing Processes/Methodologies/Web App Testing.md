@@ -77,7 +77,7 @@ debugInConsole: false # Print debug info in Obsidian console
 ### 1.5 - Account Recovery
 - Weak challenge?
 - Password hints?
-- Host Header injection in recovery email?
+- Host Header injection in recovery email? [[#5.7 - SMTP Injection]]
 - Weak recovery links? (Patterns, repeatable, direct references)
 
 ### 1.6 - Remember Me
