@@ -46,4 +46,4 @@ debugInConsole: false # Print debug info in Obsidian console
 - [crackstation.net](https://crackstation.net/) : A useful website for cracking un-salted hashes (incl. NTLM) via a rainbow table
 - [Draw.io](https://draw.io/) : Useful for network diagrams
 - [linkedin2username](https://github.com/initstring/linkedin2username) : Create usernames from data pulled from linkedin
-- 
+- [weakpass.com](https://weakpass.com/) : Great collection of modern password lists. s
