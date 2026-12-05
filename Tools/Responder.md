@@ -99,3 +99,5 @@ sudo responder --interface <interface> --analyze
 |  -A  | Analysis mode, will display if any NBT-NS, BROWSER, and LLMNR requests are being made but won't poison them | Useful if we want to remain passive on the network and not disrupt the flow of traffic                                                          |
 |  -w  | Will start the [WPAD](https://en.wikipedia.org/wiki/Web_Proxy_Auto-Discovery_Protocol) proxy server         | If a browser has Auto-detect settings enabled, then this proxy server will capture all HTTP requests sent by the browsers (good for large orgs) |
 |  -f  | Attempt to fingerprint the remote host's OS & version                                                       | Useful for identifying host system information                                                                                                  |
+## Remediation
+![[LLMNR & NBT-NS Poisoning#Remediation]]

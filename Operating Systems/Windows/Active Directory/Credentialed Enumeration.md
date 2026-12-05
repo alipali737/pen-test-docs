@@ -14,13 +14,13 @@ All of the methods in this page focus on further enumeration once a foothold has
 
 The https://wadcoms.github.io/ cheatsheet can be really helpful here.
 ## From Linux
-### CrackMapExec
-![[CrackMapExec#Summary]]
-![[CrackMapExec#User Enumeration]]
-![[CrackMapExec#Group Enumeration]]
-![[CrackMapExec#Currently logged on users]]
-![[CrackMapExec#List SMB Shares]]
-![[CrackMapExec#Crawl a SMB share]]
+### Netexec
+![[Netexec#Summary]]
+![[Netexec#User Enumeration]]
+![[Netexec#Group Enumeration]]
+![[Netexec#Currently logged on users]]
+![[Netexec#List SMB Shares]]
+![[Netexec#Crawl a SMB share]]
 
 ### SMBMap
 ![[SMBMap#Summary]]

