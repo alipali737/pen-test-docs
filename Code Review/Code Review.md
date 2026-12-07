@@ -543,6 +543,93 @@ grep -rniE "TODO|FIXME|HACK|XXX|backdoor|debug\s*=\s*(true|1)" .
 - `Marshal.load`, `YAML.load` (use `safe_load`), `eval`, `send` / `public_send` / `constantize` / `const_get` with user input, `open("|cmd")` / `Kernel#open` with user strings, backticks/`system`.
 - Mass assignment: `params.permit!`, `attr_accessible` removal, missing strong params; `find_by_sql` / `where("... #{}")` / `order(params[:x])` / `pluck` with raw strings; `html_safe` / `raw` / `<%== %>`; `redirect_to params[:url]`; `protect_from_forgery` missing / `skip_before_action`; `secret_key_base` leaked (cookie deserialisation RCE); `send_file` path; `before_action` auth filters with `only/except` lists missing routes; `render params[:x]` (template/file rendering); `Regexp` anchors `^`/`$` match per-line (use `\A` / `\z`).
 
+## Angular (SPA)
+
+> Angular is secure by default for template output (contextual auto-escaping), so findings mostly come from **opting out** of its protections, from trusting the client, and from what gets shipped to the browser. Remember the SPA is entirely attacker-readable and attacker-modifiable: every client-side check is only UX, and the real controls must exist on the API.
+
+**Tooling**: Semgrep (TypeScript/Angular rules), `eslint-plugin-security` + `@angular-eslint/template` rules, `npm audit` / `osv-scanner`, retire.js, Gitleaks / Trufflehog on the repo and the built bundle, `source-map-explorer` (to see what's in the bundle). Needs `npm ci` for SCA; the production build output is worth reviewing too.
+
+### XSS and sanitisation bypasses (CWE-79)
+- **`DomSanitizer.bypassSecurityTrust*`** (`Html`, `Script`, `Style`, `Url`, `ResourceUrl`): grep for every call. Any user-influenced value passed in is XSS. Check the data's origin, including values from the API, router params, `localStorage`, `postMessage`, and CMS/rich-text content.
+- **`[innerHTML]`** is sanitised by Angular, but sanitisation strips content (`<style>`, `style=` attributes, SVG) which developers "fix" by wrapping in `bypassSecurityTrustHtml`. That is where the vulnerability appears.
+- **Direct DOM access** bypasses Angular's protections entirely: `ElementRef.nativeElement.innerHTML`, `Renderer2.setProperty(el, 'innerHTML', ...)`, `document.write`, `insertAdjacentHTML`, `outerHTML`, `eval`, `new Function`, `DOMParser` output inserted raw, jQuery or other libs mixed in (`$(...).html()`).
+- **Dynamic URLs in bindings**: `[href]`, `[src]`, `[routerLink]`, `window.location = ...`, `window.open(...)` with user data allowing `javascript:` URLs. Angular sanitises `[href]`, but not `window.location` assignments, and `bypassSecurityTrustUrl` removes the check.
+- **Template injection (CWE-1336)**: user input compiled as an Angular template (`@Component({ template: userString })`, JIT `Compiler.compileModuleAndAllComponentsSync`, `ViewContainerRef.createComponent` from user-controlled strings, `new Function`). Interpolation `{{ }}` is evaluated, so expression injection becomes XSS. Mostly a risk with JIT/legacy AngularJS (see below).
+- **Server-side rendering / SSR (Angular Universal / `@angular/ssr`)**: state embedded in the HTML (`TransferState`) with unescaped `</script>`; SSR requests using the **host header** to build URLs (host header injection / cache poisoning); SSR server having access to cookies/tokens and internal services (SSRF through `HttpClient` calls with user-controlled URLs); shared singleton state leaking between users' requests.
+- **Third-party markup**: Markdown / rich-text editor libraries (`ngx-markdown`, `ngx-quill`, `ckeditor`, `tinymce`) with their sanitiser disabled or HTML allowed (`[disableSanitizer]`), `ngx-markdown`'s `sanitize` setting; charting / PDF / map libs rendering user-supplied HTML tooltips.
+- **Legacy AngularJS (1.x)** still present (look for `angular.module`, `ng-app`, `ng-bind-html`, `$sce.trustAsHtml`, `$compile`, `$eval`): old sandbox escapes make **any** reflected input inside an `ng-app` scope a possible XSS (client-side template injection). The framework is EOL. Report it as a component risk.
+- **CSP** (CWE-693): missing `Content-Security-Policy` or one relying on `'unsafe-inline'` / `'unsafe-eval'` (JIT compilation needed `unsafe-eval`; AOT doesn't). Angular supports nonce through `ngCspNonce` / the `CSP_NONCE` token, so check it's applied. Also check `Trusted Types` support (`angular#...` policy) isn't disabled.
+
+### Auth, tokens and session storage
+- **Token storage** (CWE-922): JWT/access/refresh tokens in `localStorage` / `sessionStorage` / IndexedDB are readable by any XSS. Prefer `HttpOnly; Secure; SameSite` cookies set by the backend (BFF pattern). If tokens are in storage, assess how likely XSS is and rate accordingly. Look at where else tokens leak (`console.log`, URL query/fragment, NgRx/state devtools, error reporting such as Sentry).
+- **Route guards are not security**: `CanActivate`, `CanActivateChild`, `CanMatch`, `CanLoad`, resolvers and `*ngIf="isAdmin"` only hide the UI. They're bypassable by calling the API directly, editing local state, or tampering with the JS. Confirm **every API endpoint** enforces authz server-side. `CanLoad` also doesn't stop the lazy module being downloaded (use `CanMatch` and don't put secrets in the lazy bundles).
+- Roles/permissions decided from **client-decoded JWT claims** (`jwt-decode`), unverified, or from a user-editable object in storage (`localStorage.setItem('role', 'admin')`).
+- Guards that **fail open**: `canActivate` returning `true` on error / when an observable errors/completes without emitting / when the user is `null` during initialisation (race between the auth init and the router). Also guards that return a `Promise`/`Observable` that is never awaited properly.
+- Auth state restored from storage at startup without server validation; no handling of expiry; token not cleared on logout (including NgRx/Akita/signal stores and caches); refresh-token logic accepting any 401, causing loops, or storing refresh tokens in JS-accessible storage.
+- **OAuth/OIDC in the SPA** (`angular-oauth2-oidc`, `angular-auth-oidc-client`, `@azure/msal-angular`, `keycloak-angular`): implicit flow rather than Authorization Code + PKCE; `strictDiscoveryDocumentValidation: false`; `disableNonceCheck`/missing `state` checks; `requireHttps: false`; `skipIssuerCheck`; `skipSubjectCheck`; wildcard/loose `redirectUri`/`postLogoutRedirectUri`; tokens attached to **every** outgoing request including third-party domains (`sendAccessToken: true` with a broad `allowedUrls`); silent refresh iframe issues (`X-Frame-Options` conflicts, `postMessage` origin).
+- **HTTP interceptors**: attaching the auth header to all requests regardless of host (token leakage to 3rd parties); interceptors that swallow errors and mask 401/403; retry interceptors replaying non-idempotent POSTs; logging interceptors that log request bodies/tokens; error interceptors that display raw server error messages (`error.message` rendered).
+
+### CSRF and cookies
+- Angular's `HttpClient` has built-in XSRF support (reads the `XSRF-TOKEN` cookie → sends `X-XSRF-TOKEN`) but **only for same-origin, non-GET/HEAD requests**, and only when the server issues the cookie and validates the header. Check `withXsrfConfiguration` / `HttpClientXsrfModule` isn't disabled, the server really validates the header, and that cookie-authenticated apps aren't relying on it alone for cross-origin APIs (use `SameSite`).
+- `withCredentials: true` on cross-origin requests paired with a permissive server CORS policy.
+- Absolute API URLs built from user input or from a query param (`?api=`), see Config below.
+
+### Client-side secrets, configuration, and information exposure (CWE-200, CWE-798)
+- **Everything in `environment.ts` / `environment.prod.ts` / `assets/config.json` / `index.html` is public** once built. Look for API keys with write scope, client secrets, private keys, DB/backend URLs for internal services, admin credentials, feature-flag/entitlement secrets, `SECRET`, `password`, `Authorization: Basic ...`. Public identifiers (Google Maps key with referrer restrictions, OAuth client ID) are fine if properly restricted; check restrictions.
+- **Source maps** shipped to production (`"sourceMap": true` in the production configuration, `.map` files deployed): reveals original TypeScript, comments, internal URLs and logic. Also verify build config (`optimization`, `buildOptimizer`, and that `--configuration production` is what's deployed; `ng serve` / dev builds exposed).
+- `enableProdMode()` missing / dev-mode (`ng.probe`, Angular DevTools exposing state/`ng.getComponent` in production, `isDevMode()` branches enabling debug features).
+- Runtime config fetched from `assets/config.json` or query string that changes the API base URL / auth server: tamperable (open redirect, token theft to attacker API). If config can be overridden via URL params or `localStorage`, that's a finding.
+- **Business logic, pricing, entitlements, feature flags, validation and "hidden" admin/test routes** shipped in the bundle. Search the bundle for `/admin`, `debug`, `test`, `mock`, `TODO`; list routes in `*-routing.module.ts` / `app.routes.ts` and compare to server-side controls (hidden ≠ protected). Look for leftover mock services/`HttpClientTestingModule`/`in-memory-web-api` in production code.
+- **Sensitive data in the URL**: tokens/IDs/PII in route params, query strings or fragments are logged by proxies, in browser history, and sent via `Referer` (set `Referrer-Policy`); `PathLocationStrategy` vs `HashLocationStrategy` implications for auth callbacks.
+- Sensitive data in **client state** (NgRx store, services, `localStorage`, IndexedDB, service-worker caches) that outlives the session or is shared on a shared computer; Redux/NgRx devtools enabled in prod; `console.log` of tokens/PII/API responses; analytics / error trackers (Sentry, GA, Hotjar/session replay) capturing sensitive fields, form values or URLs, and third-party scripts in `index.html` without Subresource Integrity (SRI).
+- Service workers (`@angular/service-worker`, `ngsw-config.json`): caching authenticated API responses (`dataGroups`) that then persist after logout or are served to another user; overly broad caching of sensitive routes.
+
+### Access to backend and API-facing issues
+- **Excessive data exposure**: components receive the whole API object and just don't render some fields. They're still visible in the network tab. Fix is server-side.
+- Client-side **validation only** (`Validators.*`, template-driven `required`, `maxlength`): needs equivalent server validation. Reactive forms values built into API requests without server-side checks; hidden/disabled inputs (`[disabled]`, `readonly`) can be edited, so the server must not trust them.
+- **IDs/roles/prices/tenant IDs sent from the client** that the server then trusts (see IDOR / mass assignment in Part 1). Look at the `HttpClient` service layer to enumerate all API calls and the parameters sent: it's a great map of the backend attack surface for the API review.
+- **`HttpClient` URLs built by string concatenation** from user input (`this.http.get('/api/files/' + name)`): path manipulation against the API (`../`, `%2e%2e`, `?` / `#` injection changing the endpoint), SSRF if the backend proxies it. Use `HttpParams` / encode path segments with `encodeURIComponent`.
+- `HttpClient` `responseType` / JSONP: `HttpClientJsonpModule` / `jsonp()` calls (executes remote scripts, legacy; only to trusted APIs).
+- **GraphQL / WebSocket clients** (Apollo, `rxjs/webSocket`, Socket.IO): token in the URL query string (logged), no re-auth on reconnect, `ws://` over plaintext, missing origin checking server-side.
+- **Open redirects** (CWE-601): `router.navigateByUrl(returnUrl)`, `router.navigate([param])`, `window.location.href = queryParam`, `[href]="returnUrl"` after login using a `returnUrl`/`redirect`/`next` query param. `navigateByUrl('//evil.com')` is treated as a relative path by the router, but `window.location` / `location.assign` aren't. Check the `returnUrl` is validated against an allowlist.
+- **`postMessage`** handlers (`window.addEventListener('message')` / `@HostListener('window:message')`) without `event.origin` validation, and `postMessage(data, '*')` sending sensitive data; iframes/embedded Angular elements with `allow-same-origin allow-scripts` sandbox together; clickjacking (`X-Frame-Options` / `frame-ancestors` must be set by the **server**; a `<meta>` CSP doesn't support `frame-ancestors`).
+
+### Router and application logic
+- **Deep links / parameters** (`ActivatedRoute.snapshot.params`, `queryParams`, `fragment`, `data`) used as trusted input: into `[innerHTML]`, `bypassSecurityTrust*`, HTTP URLs, `eval`, file/URL loaders, or `iframe [src]` (`bypassSecurityTrustResourceUrl` with a user URL = XSS/phishing/clickjacking).
+- **Wildcard / unprotected routes**: routes registered without guards (check lazy-loaded `loadChildren` / `loadComponent` children inherit protection: `canActivateChild` / guards on the parent only apply to children in some configurations; don't assume), a missing `**` wildcard to a safe page, or routes that expose debug/admin tooling.
+- **`*ngIf` / `@if` and `[hidden]` / CSS** used as "security": content still in the DOM (`[hidden]`, `display:none`) or in the bundle.
+- **Race conditions on init** (`APP_INITIALIZER`, `ngOnInit`): UI or requests proceed before auth/config has loaded; data from the previous user shown after account switch because of cached services (providedIn: 'root' singletons are not reset on logout).
+- **Dependency injection scope**: sensitive state in root-provided singletons shared across tabs/sessions (e.g. the previous user's data after logout without a hard reload).
+- **Subscription/memory leaks** (RxJS) leading to unbounded growth / repeated actions (e.g. duplicated handlers on `window` events firing twice => double submit); unhandled `catchError` returning `of(true)` / `EMPTY` that silently converts failures into success (fail-open).
+- **Client-side file handling**: `FileReader`/`URL.createObjectURL` of user files rendered in `<iframe>`/`<object>`/`<embed>` or opened with `window.open`; blob URLs for HTML (XSS in the app's origin); file-type checks via `file.type`/extension only (client-controlled); drag-and-drop of URLs; downloaded filenames from the server inserted in `a[download]`.
+- **Locale / i18n**: translation files or ICU messages loaded from user-influenced locations or containing HTML rendered with `[innerHTML]` / `translate` pipes with HTML parameters (`ngx-translate` with `[innerHTML]="'KEY' | translate"` and interpolated user params = XSS); locale-sensitive comparisons (`toLowerCase()` Turkish-i) used for security checks (usernames/emails, role names).
+
+### Build, dependencies and supply chain
+- Old Angular major versions / EOL, `@angular/*` packages not matched in version, known CVEs in `@angular/core`, `@angular/compiler`, `@angular/platform-server`, `@angular/common` (check `npm audit`, GitHub advisories: past issues include i18n/XSS, SSR/SSRF and sanitiser bypasses).
+- Huge transitive trees, abandoned UI libs (`ngx-*`), packages loaded from CDNs without SRI (`<script src="https://cdn...">` in `index.html`) or from `http://`.
+- `package.json` scripts (`postinstall`), `.npmrc` with tokens committed, `npm` registry configuration allowing dependency confusion on private `@scope` packages; no lockfile / floating `^`/`~` ranges.
+- `angular.json`: `allowedCommonJsDependencies`, `budgets` disabled, `serviceWorker`, `extractLicenses`, `sourceMap`, `optimization: false`, `outputHashing: none` in production configurations; `proxy.conf.json` / `ng serve --disable-host-check` / `--host 0.0.0.0` accidentally used for deployment (dev-server `allowedHosts`/host-check bypass; Vite/webpack dev server exposure).
+- `tsconfig` `strict` disabled (`strict: false`, `noImplicitAny: false`, `strictTemplates: false`, `strictNullChecks`): increases `any`-typed data from the API being used unchecked and template type errors that mask bugs. Heavy use of `any`, `as` casts and `@ts-ignore` / `// @ts-expect-error` / `$any()` in templates around data handling.
+- Server hosting the SPA: SPA fallback rewriting all unknown paths to `index.html` (check API paths/`.map`/static files aren't masked/exposed), directory listing, `.git`/`.env`/`*.map` accessible, missing security headers (CSP, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, HSTS), cache headers on `index.html` / `config.json` / authenticated responses, permissive CORS on the API (see Part 1).
+
+### Quick Angular grep starters
+```bash
+# Sanitiser bypasses and raw DOM sinks
+grep -rnE "bypassSecurityTrust|\[innerHTML\]|innerHTML|outerHTML|insertAdjacentHTML|document\.write|nativeElement|Renderer2|\.setProperty\(|\\\$any\(" src/
+# Dynamic code / compilation / legacy AngularJS
+grep -rnE "\beval\(|new Function|Compiler|compileModule|\\\$sce|trustAs|ng-bind-html|\\\$compile" src/
+# Token storage and logging
+grep -rnE "localStorage|sessionStorage|indexedDB|console\.(log|debug)|document\.cookie" src/
+# Navigation / redirect / messaging sinks
+grep -rnE "window\.location|location\.(href|assign|replace)|window\.open|navigateByUrl|postMessage|addEventListener\('message'|window:message" src/
+# Guards, auth config and OIDC loosening
+grep -rnE "canActivate|canMatch|canLoad|strictDiscoveryDocumentValidation|disableNonceCheck|skipIssuerCheck|requireHttps|sendAccessToken|allowedUrls|withCredentials" src/
+# Secrets / config shipped to the client
+grep -rniE "api[_-]?key|secret|password|token|apiUrl|client[_-]?secret" src/environments src/assets
+# Build config risks
+grep -nE "sourceMap|optimization|outputHashing|budgets|serviceWorker" angular.json
+```
+
 ## C / C++
 
 See *Memory Safety* in Part 1 for the core classes. Language-specific extras:
