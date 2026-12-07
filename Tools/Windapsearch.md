@@ -37,7 +37,7 @@ python3 windapsearch.py --dc-ip [dc-ip] -u [user]@[domain] -p [pass] -m [group D
 ```bash
 python3 windapsearch.py --dc-ip [dc-ip] -u [user]@[domain] -p [pass] -C -r
 ```
-> the `-r` will perform a DNS lookup on each `dNSHostName` found. These results can be fed into other tools like [[Nmap]] and [[CrackMapExec]]. It is also an alternative way to find hosts without needed to do a port scan.
+> the `-r` will perform a DNS lookup on each `dNSHostName` found. These results can be fed into other tools like [[Nmap]] and [[Netexec]]. It is also an alternative way to find hosts without needed to do a port scan.
 
 ### Search for Domain Admins
 ```bash

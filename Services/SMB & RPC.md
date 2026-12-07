@@ -60,8 +60,8 @@ The Samba SMB daemon can be restarted with `systemctl`
 | `magic output = script.out` | Where the output of the magic script needs to be stored?            |
 - Access shared resources or files on a network.
 - Gain insights as to the devices and potential users on a network.
-- Extracting hashes from the SAM database : [[CrackMapExec#Extracting Hashes from SAM Database]]
-- [[Password Attacks#Pass the Hash with CrackMapExec|Pass the Hash]]
+- Extracting hashes from the SAM database : [[Netexec#Extracting Hashes from SAM Database]]
+- [[Password Attacks#Pass the Hash with Netexec|Pass the Hash]]
 - Forced Authentication Attacks using [[Responder]]
 
 ## MSRPC / RPCclient
@@ -93,11 +93,11 @@ for i in $(seq 500 1100);do rpcclient -N -U "" 10.129.14.128 -c "queryuser 0x$(p
 ```
 which will use RPC to query for users by enumerating through RIDs. This can also be done with tools like [samrdump.py](https://github.com/SecureAuthCorp/impacket/blob/master/examples/samrdump.py).
 
-Additionally, the [SMBMap](https://github.com/ShawnDEvans/smbmap) and [CrackMapExec](https://github.com/byt3bl33d3r/CrackMapExec) tools are also widely used and helpful for the enumeration of SMB services.
+Additionally, the [SMBMap](https://github.com/ShawnDEvans/smbmap) and [Netexec](https://github.com/byt3bl33d3r/Netexec) tools are also widely used and helpful for the enumeration of SMB services.
 ```bash
 smbmap -H [Target]
 
-crackmapexec smb [Target] --shares -u '' -p ''
+netexec smb [Target] --shares -u '' -p ''
 ```
 
 Finally [enum4linux-ng](https://github.com/cddmp/enum4linux-ng) can also be used to gather a range of different information
@@ -186,7 +186,7 @@ Executing code remotely is incredibly powerful, tools like [PsExec](https://docs
 - [Impacket PsExec](https://github.com/SecureAuthCorp/impacket/blob/master/examples/psexec.py) - Python PsExec like functionality example using [RemComSvc](https://github.com/kavika13/RemCom).
 - [Impacket SMBExec](https://github.com/SecureAuthCorp/impacket/blob/master/examples/smbexec.py) - A similar approach to PsExec without using [RemComSvc](https://github.com/kavika13/RemCom). The technique is described here. This implementation goes one step further, instantiating a local SMB server to receive the output of the commands. This is *useful when the target machine does NOT have a writeable share* available.
 - [Impacket atexec](https://github.com/SecureAuthCorp/impacket/blob/master/examples/atexec.py) - This example executes a command on the target machine through the Task Scheduler service and returns the output of the executed command.
-- [CrackMapExec](https://github.com/byt3bl33d3r/CrackMapExec) - includes an implementation of `smbexec` and `atexec`.
+- [Netexec](https://github.com/byt3bl33d3r/Netexec) - includes an implementation of `smbexec` and `atexec`.
 - [Metasploit PsExec](https://github.com/rapid7/metasploit-framework/blob/master/documentation/modules/exploit/windows/smb/psexec.md) - Ruby PsExec implementation.
 
 ## Enumeration Checklist
@@ -196,14 +196,14 @@ Executing code remotely is incredibly powerful, tools like [PsExec](https://docs
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | --- |
 | Version Identification    | ./smbver.sh [target]<br><br>smbclient -L [target]                                                                                                                                                  |                                                                        |     |
 | Enumerate Hostname        | nmblookup -A [target]                                                                                                                                                                              |                                                                        |     |
-| List shares               | smbmap -H [target]<br>smbmap -H [target] -r [dir]<br><br>smbclient -L<br><br>nmap -v -p 445 --script=smb-enum-shares.nse --script-args=unsafe=1 [target]<br><br>![[CrackMapExec#List SMB Shares]]  |                                                                        |     |
+| List shares               | smbmap -H [target]<br>smbmap -H [target] -r [dir]<br><br>smbclient -L<br><br>nmap -v -p 445 --script=smb-enum-shares.nse --script-args=unsafe=1 [target]<br><br>![[Netexec#List SMB Shares]]  |                                                                        |     |
 | Download & upload Files   | smbmap -H [target] --download [remote_path]<br>smbmap -H [target] --upload [local_path] \[remote_path]                                                                                             |                                                                        |     |
 | Check Null Sessions       | smbclient //MOUNT/share -l target -N<br><br>smbmap -H [target]<br><br>rpcclient -U "" -N [target]<br><br>smbclient -U [user] \\\\\\\\[target]\\\\[share name]                                      |                                                                        |     |
-| Performing RCE            | impacket-psexec [user]:'[pass]'@[target]<br>impacket-smbexec<br>impacket-atexec<br><br>crackmapexec smb [target] -u [user] -p '[pass]' -x '[cmd]' --exec-method smbexec                            | <br><br><br><br>the `--exec-method` is optional (defaults to `atexec`) |     |
+| Performing RCE            | impacket-psexec [user]:'[pass]'@[target]<br>impacket-smbexec<br>impacket-atexec<br><br>netexec smb [target] -u [user] -p '[pass]' -x '[cmd]' --exec-method smbexec                            | <br><br><br><br>the `--exec-method` is optional (defaults to `atexec`) |     |
 | SMB Bruteforce            | hydra -L [user_list] -P [pass_list] smb://[ip]                                                                                                                                                     | [[Hydra]]                                                              |     |
 | Check for vulns           | nmap scripts : smb-vuln* --script-args=unsafe=1                                                                                                                                                    |                                                                        |     |
 | Overall Scan              | enum4linux -a [target]<br>enum4linux-ng -A [target]                                                                                                                                                |                                                                        |     |
 | Groups via SMB            | nmap --script=smb-enum-group                                                                                                                                                                       |                                                                        |     |
-| Logged in users via SMB   | nmap -sU -sS --script=smb-enum-sessions [target] -vvvvv<br><br>nmap -p[Port] --script=smb-enum-sessions [target] -vvvvv<br><br>crackmapexec smb [target(s)] -u [user] -p '[pass]' --loggedon-users |                                                                        |     |
+| Logged in users via SMB   | nmap -sU -sS --script=smb-enum-sessions [target] -vvvvv<br><br>nmap -p[Port] --script=smb-enum-sessions [target] -vvvvv<br><br>netexec smb [target(s)] -u [user] -p '[pass]' --loggedon-users |                                                                        |     |
 | Password policies via SMB | nmap -p[port] --script=smb-enum-domains [target] -vvvvv                                                                                                                                            |                                                                        |     |
 | OS discovery              | nmap [target] --script=smb-os-discovery.nse                                                                                                                                                        |                                                                        |     |

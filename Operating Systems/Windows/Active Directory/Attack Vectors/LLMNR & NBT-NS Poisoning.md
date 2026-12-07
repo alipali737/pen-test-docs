@@ -37,7 +37,8 @@ Get-ChildItem $regkey |foreach { Set-ItemProperty -Path "$regkey\$($_.pschildnam
 - Enable SMB Signing to prevent NTLM relay attacks
 - [[Intrusion Detection]] systems can also help prevent this vulnerability
 - Network segmentation for hosts that require LLMNR or NetBIOS can also help
-
+### Disabling MDNS Poisoning
+Disabling MDNS isn't advised as a lot of modern devices rely on this. However, we can disable Unicast responses to multicast which will prevent the hashes from being sent so a tool like responder could pick them up: `Set-NetFirewallProfile -Profile Domain,Public,Private -AllowUnicastResponseToMulticast False`
 ## Detection
 Its hard to detect this method but we could inject fake requests for non-existent hosts across the network and alert if anything responds (indicating it is trying to spoof it).
 > Writeup in this [blog post](https://www.praetorian.com/blog/a-simple-and-effective-way-to-detect-broadcast-name-resolution-poisoning-bnrp/)

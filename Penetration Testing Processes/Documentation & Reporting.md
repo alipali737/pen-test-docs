@@ -39,7 +39,7 @@ My personal notes directory format should include:
 		- *Vulnerability Scans* : export files from vuln scanner (if possible) for archival
 		- *Service enumeration* : export files from tools used to enumerate services in target environment
 		- *Web* : Export files from tools like ZAP, Burp state files, EyeWitness, Aquatone etc
-		- *AD Enumeration* : JSON files from BloodHound, CSVs from PowerView or ADRecon, Ping Castle data, Snaffler logs, CrackMapExec logs, data from Impacket tools etc
+		- *AD Enumeration* : JSON files from BloodHound, CSVs from PowerView or ADRecon, Ping Castle data, Snaffler logs, Netexec logs, data from Impacket tools etc
 	- *Wireless* : Output of any wireless testing tools
 - *Deliverables* : anything that is going to the client
 - *Admin* : any administration documents regarding the test (scope of work, kick off notes, status reports, vulnerability notifications etc)
@@ -216,7 +216,7 @@ Some must appear, some are more dynamic. Make sure they don't unnecessarily bloa
 - Show as much evidence as possible without being overly verbose
 - Clearly show what is being presented in screenshots (eg. [Greenshot](https://getgreenshot.org/) can add arrows/coloured boxes)
 - Redact sensitive data wherever possible
-- Redact tool outputs where possible to remove unprofessional terms (eg. `Pwn3d!` from CrackMapExec)
+- Redact tool outputs where possible to remove unprofessional terms (eg. `Pwn3d!` from Netexec)
 - Check grammar, spelling, and formatting (spell out acronyms the first time they are used)
 - Make sure screenshots are clear
 - Use raw command outputs where possible

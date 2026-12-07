@@ -37,7 +37,7 @@ Services like remote sessions using PowerShell and event log merging require *Wi
 | Goal                      | Command(s)                                                                         | Refs             |
 | ------------------------- | ---------------------------------------------------------------------------------- | ---------------- |
 | Footprinting              | nmap [ip] -sV -sC -p5985,5986                                                      | [[Nmap]]         |
-| Cracking user credentials | crackmapexec [proto] [target-ip] -u [user or userlist] -p [pass or passlist]       | [[CrackMapExec]] |
+| Cracking user credentials | netexec [proto] [target-ip] -u [user or userlist] -p [pass or passlist]       | [[Netexec]] |
 | Test a WinRM connection   | *(powershell)* Test-WSMan <br><br>*(linux)* evil-winrm -i [ip] -u [user] -p [pass] | [[Evil-Winrm]]   |
 ### Establish WinRM Session from Windows
 ```PowerShell
